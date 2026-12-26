@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Database Spreadsheet</title>
-  <!-- Library PapaParse untuk membaca CSV Google Sheets dengan akurat -->
+  <title>Database per Bagian Toko</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
   <style>
     :root {
@@ -57,20 +56,24 @@
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
+      align-items: center;
       width: 100%;
       max-width: 450px;
     }
 
-    input[type="text"] {
+    select {
       flex: 1;
       padding: 10px 14px;
       border: 1px solid var(--border);
       border-radius: 8px;
       font-size: 0.95rem;
+      background-color: #ffffff;
+      color: var(--text);
       outline: none;
+      cursor: pointer;
     }
 
-    input[type="text"]:focus {
+    select:focus {
       border-color: var(--primary);
     }
 
@@ -83,6 +86,7 @@
       cursor: pointer;
       font-weight: 500;
       font-size: 0.95rem;
+      white-space: nowrap;
     }
 
     button:hover {
@@ -137,11 +141,13 @@
   <div class="container">
     <header>
       <div>
-        <h1>Data Spreadsheet</h1>
-        <p style="color: var(--muted); font-size: 0.9rem;">Terhubung langsung dengan Google Sheets</p>
+        <h1>Data Bagian Toko</h1>
+        <p style="color: var(--muted); font-size: 0.9rem;">Pilih bagian toko untuk menyaring data</p>
       </div>
       <div class="controls">
-        <input type="text" id="searchInput" placeholder="Cari data di tabel...">
+        <select id="tokoFilter">
+          <option value="ALL">-- Semua Bagian Toko --</option>
+        </select>
         <button onclick="loadData()">Muat Ulang</button>
       </div>
     </header>
@@ -157,17 +163,16 @@
   </div>
 
   <script>
-    // Link CSV Publish Google Sheets Anda
     const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vR5OlR3TUY1hiwnbaBhvBHiKM3IYGBsryEJi-2IZaU0cUL1KJObfedYPM-I2eUUb9rkm6kziYI5FpcO/pub?gid=668213766&single=true&output=csv";
 
     let allData = [];
     let headers = [];
+    let tokoColumnName = "";
 
     function loadData() {
       const statusText = document.getElementById("statusText");
       statusText.textContent = "Memuat data terbaru...";
 
-      // Tambahkan parameter timestamp agar browser tidak menyimpan cache lama
       const urlNoCache = `${SHEET_CSV_URL}&t=${new Date().getTime()}`;
 
       Papa.parse(urlNoCache, {
@@ -177,14 +182,69 @@
         complete: function(results) {
           allData = results.data;
           headers = results.meta.fields || [];
-          renderTable(allData);
-          statusText.textContent = `Menampilkan ${allData.length} baris data.`;
+
+          // Deteksi otomatis nama kolom yang mengandung kata "toko" (misal: "Toko", "Bagian Toko", "Nama Toko")
+          // Jika tidak ada kata "toko", akan otomatis mengambil kolom pertama (headers[0])
+          tokoColumnName = headers.find(h => h.toLowerCase().includes("toko")) || headers[0] || "";
+
+          populateDropdown();
+          applyFilter();
         },
         error: function(err) {
           console.error("Error:", err);
           statusText.textContent = "Gagal memuat data. Pastikan spreadsheet sudah di-publish ke web sebagai CSV.";
         }
       });
+    }
+
+    function populateDropdown() {
+      const select = document.getElementById("tokoFilter");
+      const currentSelection = select.value;
+
+      // Reset opsi dropdown
+      select.innerHTML = `<option value="ALL">-- Semua Bagian Toko --</option>`;
+
+      if (!tokoColumnName) return;
+
+      // Ambil daftar nama toko yang unik, bersihkan spasi berlebih, dan urutkan A-Z
+      const uniqueToko = [...new Set(
+        allData
+          .map(row => (row[tokoColumnName] || "").trim())
+          .filter(val => val !== "")
+      )].sort();
+
+      uniqueToko.forEach(toko => {
+        const option = document.createElement("option");
+        option.value = toko;
+        option.textContent = toko;
+        select.appendChild(option);
+      });
+
+      // Pertahankan pilihan sebelumnya jika masih tersedia setelah tombol Muat Ulang diklik
+      if (uniqueToko.includes(currentSelection)) {
+        select.value = currentSelection;
+      }
+    }
+
+    function applyFilter() {
+      const selectedToko = document.getElementById("tokoFilter").value;
+      const statusText = document.getElementById("statusText");
+
+      let filteredData = allData;
+
+      if (selectedToko !== "ALL" && tokoColumnName) {
+        filteredData = allData.filter(row => {
+          return (row[tokoColumnName] || "").trim() === selectedToko;
+        });
+      }
+
+      renderTable(filteredData);
+
+      if (selectedToko === "ALL") {
+        statusText.textContent = `Menampilkan semua data (${filteredData.length} baris).`;
+      } else {
+        statusText.textContent = `Menampilkan ${filteredData.length} baris untuk "${selectedToko}".`;
+      }
     }
 
     function renderTable(data) {
@@ -210,7 +270,7 @@
 
       // Render Isi Baris
       if (data.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="${headers.length}" class="empty-state">Data tidak ditemukan.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${headers.length}" class="empty-state">Tidak ada data untuk bagian toko ini.</td></tr>`;
         return;
       }
 
@@ -220,7 +280,6 @@
           const td = document.createElement("td");
           const cellValue = row[header] || "";
 
-          // Jika isi sel berupa link URL, otomatis jadikan tautan yang bisa diklik
           if (cellValue.startsWith("http://") || cellValue.startsWith("https://")) {
             td.innerHTML = `<a href="${cellValue}" target="_blank" style="color: var(--primary); text-decoration: none;">Buka Link ↗</a>`;
           } else {
@@ -232,21 +291,10 @@
       });
     }
 
-    // Fitur Pencarian Real-Time
-    document.getElementById("searchInput").addEventListener("input", function(e) {
-      const keyword = e.target.value.toLowerCase();
-      const filtered = allData.filter(row => {
-        return headers.some(header => {
-          const val = (row[header] || "").toString().toLowerCase();
-          return val.includes(keyword);
-        });
-      });
+    // Jalankan filter saat pilihan dropdown berubah
+    document.getElementById("tokoFilter").addEventListener("change", applyFilter);
 
-      renderTable(filtered);
-      document.getElementById("statusText").textContent = `Menampilkan ${filtered.length} dari ${allData.length} baris data.`;
-    });
-
-    // Jalankan saat halaman pertama kali dibuka
+    // Muat data pertama kali
     loadData();
   </script>
 
