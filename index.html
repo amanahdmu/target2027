@@ -196,57 +196,90 @@
         }
       });
     }
+// Urutan & label tampilan dropdown sesuai permintaan
+    const TOKO_CONFIG = [
+      { code: "PDK", label: "PODOKATON ( PDK )" },
+      { code: "PNT", label: "PENATAAN ( PNT )" },
+      { code: "BYM", label: "BAYEMAN ( BYM )" },
+      { code: "TMP", label: "TAMPUNG ( TMP )" },
+      { code: "PSP", label: "PASREPAN ( PSP )" },
+      { code: "RMB", label: "REMBANG ( RMB )" },
+      { code: "RAR", label: "REST AREA ( RAR )" }
+    ];
+
+    function normalizeCode(val) {
+      return (val || "").toString().trim().toUpperCase();
+    }
 
     function populateDropdown() {
       const select = document.getElementById("tokoFilter");
       const currentSelection = select.value;
 
-      // Reset opsi dropdown
       select.innerHTML = `<option value="ALL">-- Semua Bagian Toko --</option>`;
 
       if (!tokoColumnName) return;
 
-      // Ambil daftar nama toko yang unik, bersihkan spasi berlebih, dan urutkan A-Z
-      const uniqueToko = [...new Set(
+      const codesInData = new Set(
         allData
-          .map(row => (row[tokoColumnName] || "").trim())
-          .filter(val => val !== "")
-      )].sort();
+          .map(row => normalizeCode(row[tokoColumnName]))
+          .filter(code => code !== "")
+      );
 
-      uniqueToko.forEach(toko => {
+      // 1. Masukkan daftar toko sesuai urutan TOKO_CONFIG
+      TOKO_CONFIG.forEach(item => {
         const option = document.createElement("option");
-        option.value = toko;
-        option.textContent = toko;
+        option.value = item.code;
+        option.textContent = item.label;
         select.appendChild(option);
       });
 
-      // Pertahankan pilihan sebelumnya jika masih tersedia setelah tombol Muat Ulang diklik
-      if (uniqueToko.includes(currentSelection)) {
+      // 2. Jika ada kode baru di spreadsheet yang belum terdaftar, tetap munculkan di akhir
+      const extraCodes = [...codesInData]
+        .filter(code => !TOKO_CONFIG.some(item => item.code === code))
+        .sort();
+
+      extraCodes.forEach(code => {
+        const option = document.createElement("option");
+        option.value = code;
+        option.textContent = code;
+        select.appendChild(option);
+      });
+
+      // Pertahankan pilihan sebelumnya jika masih ada
+      const validValues = new Set([
+        "ALL",
+        ...TOKO_CONFIG.map(i => i.code),
+        ...extraCodes
+      ]);
+      if (validValues.has(currentSelection)) {
         select.value = currentSelection;
       }
     }
 
     function applyFilter() {
-      const selectedToko = document.getElementById("tokoFilter").value;
+      const selectedCode = document.getElementById("tokoFilter").value;
       const statusText = document.getElementById("statusText");
 
       let filteredData = allData;
 
-      if (selectedToko !== "ALL" && tokoColumnName) {
+      if (selectedCode !== "ALL" && tokoColumnName) {
         filteredData = allData.filter(row => {
-          return (row[tokoColumnName] || "").trim() === selectedToko;
+          return normalizeCode(row[tokoColumnName]) === selectedCode;
         });
       }
 
       renderTable(filteredData);
 
-      if (selectedToko === "ALL") {
+      const matchedConfig = TOKO_CONFIG.find(item => item.code === selectedCode);
+      const displayLabel = matchedConfig ? matchedConfig.label : selectedCode;
+
+      if (selectedCode === "ALL") {
         statusText.textContent = `Menampilkan semua data (${filteredData.length} baris).`;
       } else {
-        statusText.textContent = `Menampilkan ${filteredData.length} baris untuk "${selectedToko}".`;
+        statusText.textContent = `Menampilkan ${filteredData.length} baris untuk "${displayLabel}".`;
       }
     }
-
+    
     function renderTable(data) {
       const thead = document.getElementById("tableHead");
       const tbody = document.getElementById("tableBody");
