@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Spreadsheet</title>
+  <!-- Library PapaParse untuk membaca CSV Google Sheets dengan akurat -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    header {
+      background: var(--card);
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      color: var(--text);
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      width: 100%;
+      max-width: 450px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--primary);
+    }
+
+    button {
+      padding: 10px 16px;
+      background: var(--primary);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 500;
+      font-size: 0.95rem;
+    }
+
+    button:hover {
+      opacity: 0.9;
+    }
+
+    .status {
+      margin-bottom: 12px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .table-wrapper {
+      background: var(--card);
+      border-radius: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    th, td {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.95rem;
+    }
+
+    th {
+      background-color: #f1f5f9;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    tr:hover td {
+      background-color: #f8fafc;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <header>
+      <div>
+        <h1>Data Spreadsheet</h1>
+        <p style="color: var(--muted); font-size: 0.9rem;">Terhubung langsung dengan Google Sheets</p>
+      </div>
+      <div class="controls">
+        <input type="text" id="searchInput" placeholder="Cari data di tabel...">
+        <button onclick="loadData()">Muat Ulang</button>
+      </div>
+    </header>
+
+    <div class="status" id="statusText">Memuat data dari Google Sheets...</div>
+
+    <div class="table-wrapper">
+      <table id="dataTable">
+        <thead id="tableHead"></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // Link CSV Publish Google Sheets Anda
+    const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vR5OlR3TUY1hiwnbaBhvBHiKM3IYGBsryEJi-2IZaU0cUL1KJObfedYPM-I2eUUb9rkm6kziYI5FpcO/pub?gid=668213766&single=true&output=csv";
+
+    let allData = [];
+    let headers = [];
+
+    function loadData() {
+      const statusText = document.getElementById("statusText");
+      statusText.textContent = "Memuat data terbaru...";
+
+      // Tambahkan parameter timestamp agar browser tidak menyimpan cache lama
+      const urlNoCache = `${SHEET_CSV_URL}&t=${new Date().getTime()}`;
+
+      Papa.parse(urlNoCache, {
+        download: true,
+        header: true,
+        skipEmptyLines: true,
+        complete: function(results) {
+          allData = results.data;
+          headers = results.meta.fields || [];
+          renderTable(allData);
+          statusText.textContent = `Menampilkan ${allData.length} baris data.`;
+        },
+        error: function(err) {
+          console.error("Error:", err);
+          statusText.textContent = "Gagal memuat data. Pastikan spreadsheet sudah di-publish ke web sebagai CSV.";
+        }
+      });
+    }
+
+    function renderTable(data) {
+      const thead = document.getElementById("tableHead");
+      const tbody = document.getElementById("tableBody");
+      
+      thead.innerHTML = "";
+      tbody.innerHTML = "";
+
+      if (headers.length === 0) {
+        tbody.innerHTML = `<tr><td class="empty-state">Tidak ada kolom yang ditemukan.</td></tr>`;
+        return;
+      }
+
+      // Render Header Tabel
+      const headerRow = document.createElement("tr");
+      headers.forEach(header => {
+        const th = document.createElement("th");
+        th.textContent = header;
+        headerRow.appendChild(th);
+      });
+      thead.appendChild(headerRow);
+
+      // Render Isi Baris
+      if (data.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${headers.length}" class="empty-state">Data tidak ditemukan.</td></tr>`;
+        return;
+      }
+
+      data.forEach(row => {
+        const tr = document.createElement("tr");
+        headers.forEach(header => {
+          const td = document.createElement("td");
+          const cellValue = row[header] || "";
+
+          // Jika isi sel berupa link URL, otomatis jadikan tautan yang bisa diklik
+          if (cellValue.startsWith("http://") || cellValue.startsWith("https://")) {
+            td.innerHTML = `<a href="${cellValue}" target="_blank" style="color: var(--primary); text-decoration: none;">Buka Link ↗</a>`;
+          } else {
+            td.textContent = cellValue;
+          }
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    // Fitur Pencarian Real-Time
+    document.getElementById("searchInput").addEventListener("input", function(e) {
+      const keyword = e.target.value.toLowerCase();
+      const filtered = allData.filter(row => {
+        return headers.some(header => {
+          const val = (row[header] || "").toString().toLowerCase();
+          return val.includes(keyword);
+        });
+      });
+
+      renderTable(filtered);
+      document.getElementById("statusText").textContent = `Menampilkan ${filtered.length} dari ${allData.length} baris data.`;
+    });
+
+    // Jalankan saat halaman pertama kali dibuka
+    loadData();
+  </script>
+
+</body>
+</html>
